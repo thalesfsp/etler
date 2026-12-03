@@ -1,0 +1,4 @@
+[tools]
+go = "1.26.11"
+"golangci-lint" = "2.15.0"
+"github:thalesfsp/configurer" = "1.7.1"

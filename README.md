@@ -45,7 +45,10 @@ items concurrently and waits for all async processors before it returns.
 go get github.com/thalesfsp/etler/v4
 ```
 
-Requires Go 1.25 or newer.
+Requires Go 1.26.11 or newer.
+
+To run the same lint, race tests, and coverage check as GitHub Actions, install
+the pinned tools with `make deps` using mise, then run `make ci`.
 
 ## Quick start
 
@@ -190,7 +193,7 @@ retain their prior contents.
 
 ## Upgrading from v3
 
-Change imports to `github.com/thalesfsp/etler/v4` and use Go 1.25 or newer.
+Change imports to `github.com/thalesfsp/etler/v4` and use Go 1.26.11 or newer.
 Then make each applicable migration below:
 
 - **Replace direct field access.** `OnFinished` is no longer exported on

@@ -1,53 +1,30 @@
-###
-# Params.
-###
-
-PROJECT_FULL_NAME := etler
-
-HAS_GODOC := $(shell command -v godoc;)
-HAS_GOLANGCI := $(shell command -v golangci-lint;)
-HAS_DOCKER_COMPOSE := $(shell command -v docker-compose;)
+CI_TARGETS := lint test coverage
+COVERAGE_MIN := 90
+# Tools that spawn Go must find the same executable as mise, even if the
+# host's PATH already contains a different Go installation.
+RUN := mise exec -- sh -c 'export PATH="$$GOROOT/bin:$$PATH"; exec "$$@"' etler
 
 default: ci
 
-###
-# Entries.
-###
-
-COVERAGE_MIN := 90
-
-ci: lint test coverage
-
-coverage:
-	@go tool cover -func=coverage.out | tail -1 | awk -v min=$(COVERAGE_MIN) '{gsub("%","",$$3); if ($$3+0 < min) { printf "Coverage %.1f%% is BELOW the minimum %d%%\n", $$3, min; exit 1 } printf "Coverage OK: %.1f%% (minimum %d%%)\n", $$3, min }'
-
-deps:
-	@go install golang.org/x/tools/cmd/godoc@latest
-	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
-
-doc:
-ifndef HAS_GODOC
-	@echo "Could not find godoc, installing it and any other missing tool(s)"
-	@make deps
-endif
-	@echo "Open localhost:6060/pkg/github.com/thalesfsp/$(PROJECT_FULL_NAME)/ in your browser\n"
-	@godoc -http :6060
+ci: $(CI_TARGETS)
 
 lint:
-ifndef HAS_GOLANGCI
-	@echo "Could not find golangci-list, installing it and any other missing tool(s)"
-	@make deps
-endif
-	@golangci-lint run -v -c .golangci.yml && echo "Lint OK"
+	@$(RUN) golangci-lint run -v -c .golangci.yml --timeout 10m && echo "Lint OK"
 
 test:
-	@go test -timeout 30s -short -v -race -cover -coverprofile=coverage.out ./... && echo "Test OK"
+	@$(RUN) configurer version
+	@$(RUN) go test -timeout 30s -short -v -race -cover -coverprofile=coverage.out ./... && echo "Test OK"
 
-.PHONY: ci \
-	coverage \
-	deps \
-	doc \
-	@echo "Open localhost \
-	@godoc -http  \
-	lint \
-	test
+coverage:
+	@report=$$($(RUN) go tool cover -func=coverage.out) && \
+		printf '%s\n' "$$report" | awk -v min=$(COVERAGE_MIN) '$$1 == "total:" { found=1; gsub("%","",$$3); if ($$3+0 < min) { printf "Coverage %.1f%% is BELOW the minimum %d%%\n", $$3, min; exit 1 } printf "Coverage OK: %.1f%% (minimum %d%%)\n", $$3, min } END { if (!found) exit 1 }'
+
+deps:
+	@mise install
+
+doc:
+	@echo "Open localhost:6060/pkg/github.com/thalesfsp/etler/v4/ in your browser"
+	@$(RUN) go run golang.org/x/tools/cmd/godoc@v0.36.0 -http :6060
+
+.NOTPARALLEL:
+.PHONY: default ci $(CI_TARGETS) deps doc
