@@ -19,21 +19,18 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v4
 
-      - name: Setup Go environment
-        uses: actions/setup-go@v5
+      - name: Set up pinned tools
+        uses: jdx/mise-action@v4
         with:
-          # Track the module's own Go requirement so dependency upgrades that
-          # bump the go directive can't silently break CI.
-          go-version-file: go.mod
-          cache: true
+          version: 2026.10.9
 
-      - name: Lint
-        uses: golangci/golangci-lint-action@v8
+      - name: Cache Go dependencies and builds
+        uses: actions/cache@v4
         with:
-          version: v2.12.2
-          args: --timeout 10m -c .golangci.yml
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'go.sum') }}
 
-      - name: Test
-        run: |
-          curl -s https://raw.githubusercontent.com/thalesfsp/configurer/main/resources/install.sh | sh
-          make test coverage
+      - name: Lint, test, and check coverage
+        run: make ci
