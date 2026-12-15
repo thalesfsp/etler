@@ -49,5 +49,3 @@ require (
 	golang.org/x/tools v0.53.0 // indirect
 	howett.net/plist v0.0.0-20181124034731-591f970eefbb // indirect
 )
-
-replace github.com/thalesfsp/etler/v5 => ../

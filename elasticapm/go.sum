@@ -75,6 +75,8 @@ github.com/thalesfsp/customerror/v2 v2.3.0 h1:YYzWV++/HoV8hz2hGbGk5fO70YYHFJrZGD
 github.com/thalesfsp/customerror/v2 v2.3.0/go.mod h1:XNNK2v2DwQU8KlxoT9fC64Wc0+MEDzKNEIMzJHgkB5A=
 github.com/thalesfsp/dal/v4 v4.0.0 h1:l+UmWMLdFMpzdAZKKTL2CD6rQ3UG7aKEwCsLdarALc0=
 github.com/thalesfsp/dal/v4 v4.0.0/go.mod h1:c37G3ZT0lYtob2CdLiqq6duvDjBi4QGgT72SFQ+2x8k=
+github.com/thalesfsp/etler/v5 v5.0.0 h1:ltxpYyFj6VdAnzyzSJQC/vMtcZWA9AlBxF2MjwHZGKw=
+github.com/thalesfsp/etler/v5 v5.0.0/go.mod h1:GySCOTsYBEHk2hcBP7Sc/xKkVX9qWZYBaEOergd0fLg=
 github.com/thalesfsp/params/v2 v2.0.2 h1:qxAIJdZzA9A30M+IJ3ThcVt3aXECYlzpOeNXNEdpJ+E=
 github.com/thalesfsp/params/v2 v2.0.2/go.mod h1:eXi7+Kg7SoQeMO3HoIDPQWJtexu2LBh2ngpE/oZNpyA=
 github.com/thalesfsp/randomness v0.1.0 h1:ei0BBwqlIVWywF/bBHB6df6Y9YNmAXAhYHO2xssn0Jo=

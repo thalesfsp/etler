@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [ ] Create and Update should allow to pass more than one object per time (Bulk Create and Update)
 
+## [5.0.1] - 2026-12-14
+
+### Changed
+- Bumped `github:thalesfsp/configurer` CLI tool in `mise.toml` from `1.7.1` to `1.8.0`.
+- Removed the local `replace` directive from `elasticapm/go.mod` so it resolves `github.com/thalesfsp/etler/v5` directly.
+
 ## [5.0.0] - 2026-12-14
 
 Major release. Module path is now `github.com/thalesfsp/etler/v5` (with opt-in
