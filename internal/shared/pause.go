@@ -61,11 +61,19 @@ func (pc *PauseController) Paused() bool {
 // Wait blocks while the controller is paused. It returns nil after a resume or
 // the context error if ctx ends first.
 func (pc *PauseController) Wait(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	for {
 		pc.mu.Lock()
 
 		if !pc.paused {
 			pc.mu.Unlock()
+
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 
 			return nil
 		}

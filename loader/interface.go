@@ -3,7 +3,7 @@ package loader
 import (
 	"context"
 
-	"github.com/thalesfsp/etler/v4/internal/shared"
+	"github.com/thalesfsp/etler/v5/internal/shared"
 )
 
 // ILoader defines loader lifecycle, metrics, and execution.

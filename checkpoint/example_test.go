@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/thalesfsp/etler/v4/checkpoint"
+	"github.com/thalesfsp/etler/v5/checkpoint"
 )
 
 // Demonstrates a file-backed store surviving a restart.

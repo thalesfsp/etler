@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/etler/v4/internal/shared"
+	"github.com/thalesfsp/etler/v5/internal/shared"
 	"github.com/thalesfsp/status"
 )
 

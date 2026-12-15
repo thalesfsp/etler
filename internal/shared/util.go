@@ -9,10 +9,11 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/internal/customapm"
+	"github.com/thalesfsp/etler/v5/internal/customapm"
 	"github.com/thalesfsp/status"
 	"github.com/thalesfsp/sypl/v2"
 )
@@ -74,12 +75,168 @@ func Flatten2D[T any](data [][]T) []T {
 // Nil pointers, whitespace-only strings, uintptr, fmt.Stringer-only values, and
 // all other kinds are treated as absent.
 func ExtractID[T any](t T, idFieldName string) string {
-	return extractID(reflect.ValueOf(t), idFieldName, make(map[extractIDPointer]struct{}))
+	return extractIDRoot(reflect.ValueOf(t), idFieldName)
 }
 
 type extractIDPointer struct {
 	address uintptr
 	typ     reflect.Type
+}
+
+type extractIDCacheKey struct {
+	typ       reflect.Type
+	fieldName string
+}
+
+type extractIDCachePlan struct {
+	dynamic  bool
+	topLevel bool
+	paths    [][]int
+}
+
+var extractIDFieldCache sync.Map
+
+func extractIDRoot(v reflect.Value, idFieldName string) string {
+	var (
+		visited     map[extractIDPointer]struct{}
+		firstPtr    extractIDPointer
+		hasFirstPtr bool
+	)
+
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return ""
+		}
+
+		if v.Kind() == reflect.Pointer {
+			pointer := extractIDPointer{
+				address: v.Pointer(),
+				typ:     v.Type(),
+			}
+			if !hasFirstPtr {
+				firstPtr = pointer
+				hasFirstPtr = true
+			} else {
+				if visited == nil {
+					visited = map[extractIDPointer]struct{}{firstPtr: {}}
+				}
+
+				if _, ok := visited[pointer]; ok {
+					return ""
+				}
+
+				visited[pointer] = struct{}{}
+			}
+		}
+
+		v = v.Elem()
+	}
+
+	if !v.IsValid() || v.Kind() != reflect.Struct {
+		return ""
+	}
+
+	tType := v.Type()
+	plan := loadOrBuildExtractIDPlan(tType, idFieldName)
+
+	if plan.topLevel {
+		return extractIDValue(v.Field(plan.paths[0][0]))
+	}
+
+	if !plan.dynamic {
+		for _, path := range plan.paths {
+			if id := extractIDValue(fieldByIndex(v, path)); id != "" {
+				return id
+			}
+		}
+
+		return ""
+	}
+
+	if visited == nil {
+		visited = make(map[extractIDPointer]struct{})
+		if hasFirstPtr {
+			visited[firstPtr] = struct{}{}
+		}
+	}
+
+	return extractID(v, idFieldName, visited)
+}
+
+func loadOrBuildExtractIDPlan(tType reflect.Type, idFieldName string) extractIDCachePlan {
+	key := extractIDCacheKey{typ: tType, fieldName: idFieldName}
+	if cached, ok := extractIDFieldCache.Load(key); ok {
+		return cached.(extractIDCachePlan)
+	}
+
+	plan := buildExtractIDPlan(tType, idFieldName)
+	actual, _ := extractIDFieldCache.LoadOrStore(key, plan)
+
+	return actual.(extractIDCachePlan)
+}
+
+func matchesIDFieldName(name, idFieldName string) bool {
+	if idFieldName != "" {
+		return strings.EqualFold(name, idFieldName)
+	}
+
+	return strings.EqualFold(name, "ID") || strings.EqualFold(name, "Id")
+}
+
+func buildExtractIDPlan(tType reflect.Type, idFieldName string) extractIDCachePlan {
+	for i := 0; i < tType.NumField(); i++ {
+		field := tType.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+
+		if matchesIDFieldName(field.Name, idFieldName) {
+			return extractIDCachePlan{
+				topLevel: true,
+				paths:    [][]int{{i}},
+			}
+		}
+	}
+
+	var paths [][]int
+
+	for i := 0; i < tType.NumField(); i++ {
+		field := tType.Field(i)
+		if !field.Anonymous || !field.IsExported() {
+			continue
+		}
+
+		kind := field.Type.Kind()
+		if kind == reflect.Pointer || kind == reflect.Interface {
+			return extractIDCachePlan{dynamic: true}
+		}
+
+		if kind != reflect.Struct {
+			continue
+		}
+
+		subPlan := buildExtractIDPlan(field.Type, idFieldName)
+		if subPlan.dynamic {
+			return extractIDCachePlan{dynamic: true}
+		}
+
+		for _, subPath := range subPlan.paths {
+			path := make([]int, 1+len(subPath))
+			path[0] = i
+			copy(path[1:], subPath)
+			paths = append(paths, path)
+		}
+	}
+
+	return extractIDCachePlan{paths: paths}
+}
+
+func fieldByIndex(v reflect.Value, index []int) reflect.Value {
+	if len(index) == 1 {
+		return v.Field(index[0])
+	}
+
+	return v.FieldByIndex(index)
 }
 
 func extractID(v reflect.Value, idFieldName string, visited map[extractIDPointer]struct{}) string {
@@ -145,7 +302,11 @@ func extractID(v reflect.Value, idFieldName string, visited map[extractIDPointer
 }
 
 func extractIDValue(v reflect.Value) string {
-	visited := make(map[extractIDPointer]struct{})
+	var (
+		visited     map[extractIDPointer]struct{}
+		firstPtr    extractIDPointer
+		hasFirstPtr bool
+	)
 
 	for v.IsValid() && (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) {
 		if v.IsNil() {
@@ -157,11 +318,20 @@ func extractIDValue(v reflect.Value) string {
 				address: v.Pointer(),
 				typ:     v.Type(),
 			}
-			if _, ok := visited[pointer]; ok {
-				return ""
-			}
+			if !hasFirstPtr {
+				firstPtr = pointer
+				hasFirstPtr = true
+			} else {
+				if visited == nil {
+					visited = map[extractIDPointer]struct{}{firstPtr: {}}
+				}
 
-			visited[pointer] = struct{}{}
+				if _, ok := visited[pointer]; ok {
+					return ""
+				}
+
+				visited[pointer] = struct{}{}
+			}
 		}
 
 		v = v.Elem()
@@ -204,7 +374,7 @@ func Unmarshal(data []byte, v any) error {
 
 // Marshal encodes v as JSON and wraps encoding errors.
 func Marshal(v any) ([]byte, error) {
-	data, err := json.Marshal(&v)
+	data, err := json.Marshal(v)
 	if err != nil {
 		return nil, customerror.NewFailedToError("to marshal",
 			customerror.WithError(err),
@@ -246,6 +416,25 @@ func ReadAll(r io.Reader) ([]byte, error) {
 	return b, nil
 }
 
+type statelessRunCtxKey struct{}
+
+// ContextWithStatelessRun returns a copy of ctx marking runs as stateless so
+// shared mutable run metrics (status, progress, duration) are not updated.
+func ContextWithStatelessRun(ctx context.Context) context.Context {
+	return context.WithValue(ctx, statelessRunCtxKey{}, true)
+}
+
+// StatelessRunFromCtx reports whether ctx marks runs as stateless.
+func StatelessRunFromCtx(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+
+	v, _ := ctx.Value(statelessRunCtxKey{}).(bool)
+
+	return v
+}
+
 // OnErrorHandler marks an entity failed, records and logs err, and returns the
 // wrapped error.
 func OnErrorHandler(
@@ -256,7 +445,9 @@ func OnErrorHandler(
 	message, t, name string,
 ) error {
 	// Observability: update the processor status, logging, metrics.
-	iMetric.GetStatus().Set(status.Failed.String())
+	if !StatelessRunFromCtx(tracedContext) {
+		iMetric.GetStatus().Set(status.Failed.String())
+	}
 
 	return customapm.TraceError(
 		tracedContext,

@@ -23,7 +23,8 @@ items concurrently and waits for all async processors before it returns.
   interface implementations.
 - **Lifecycle observability:** pipelines, stages, processors, converters, and
   loaders record status, counters, and duration with `expvar`, emit structured
-  logs through `sypl`, and create Elastic APM transactions and spans.
+  logs through `sypl`, and report spans through the dependency-free `tracing`
+  hook (with opt-in Elastic APM in `github.com/thalesfsp/etler/elasticapm/v5`).
 - **Retry-aware storage keys:** the built-in storage ID paths use an ID field or
   a SHA-256 hash of the item's JSON, so stable input produces the same key on a
   retry. This is not unconditional: `WithIDFunc` defines its own stability, and
@@ -42,7 +43,13 @@ items concurrently and waits for all async processors before it returns.
 ## Installation
 
 ```bash
-go get github.com/thalesfsp/etler/v4
+go get github.com/thalesfsp/etler/v5
+```
+
+Need Elastic APM tracing? Enable the opt-in nested module:
+
+```bash
+go get github.com/thalesfsp/etler/elasticapm/v5
 ```
 
 Requires Go 1.26.11 or newer.
@@ -63,10 +70,10 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	"github.com/thalesfsp/etler/v4/pipeline"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/stage"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	"github.com/thalesfsp/etler/v5/pipeline"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/stage"
 )
 
 func main() {
@@ -109,7 +116,7 @@ func main() {
 ```
 
 Browse the examples on
-[pkg.go.dev](https://pkg.go.dev/github.com/thalesfsp/etler/v4) or run
+[pkg.go.dev](https://pkg.go.dev/github.com/thalesfsp/etler/v5) or run
 `go test -run Example ./...`.
 
 ## Chunked runs: checkpoint, continue, resume
@@ -190,6 +197,11 @@ entity to publish its values under stable names such as
 reuses the same published objects; its construction sets the shared status to
 `created` and increments the shared created counter, while other shared values
 retain their prior contents.
+
+## Upgrading from v4
+
+See [MIGRATION.md](MIGRATION.md) for the v4 to v5 migration guide (`/v5` module
+path, `dal/v4`, and opt-in `elasticapm/v5`).
 
 ## Upgrading from v3
 

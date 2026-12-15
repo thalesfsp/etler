@@ -28,7 +28,7 @@ When the `Run` method is called on a pipeline, it iterates through the stages, p
 
 5. **Logging**: The package utilizes the `sypl` library for structured logging, providing rich context and consistent log levels throughout the codebase.
 
-6. **Tracing**: The pipeline package integrates with the `customapm` package, which utilizes Elastic APM (Application Performance Monitoring) under the hood. This enables distributed tracing of the pipeline execution, allowing developers to gain deep insights into the performance and behavior of their pipelines. The tracing data can be visualized, analyzed, and correlated with other application metrics.
+6. **Tracing**: The pipeline package integrates with the `customapm` helper and the dependency-free `tracing` hook (with opt-in Elastic APM in `github.com/thalesfsp/etler/elasticapm/v5`). This enables distributed tracing of the pipeline execution, allowing developers to gain deep insights into the performance and behavior of their pipelines. The tracing data can be visualized, analyzed, and correlated with other application metrics.
 
 7. **Error Handling**: The pipeline package includes robust error handling mechanisms, with detailed error messages and proper propagation of errors throughout the pipeline.
 

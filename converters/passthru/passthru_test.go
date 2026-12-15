@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/thalesfsp/etler/v4/converter"
+	"github.com/thalesfsp/etler/v5/converter"
 )
 
 // Test struct.

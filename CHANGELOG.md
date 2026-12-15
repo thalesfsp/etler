@@ -9,6 +9,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [ ] Create and Update should allow to pass more than one object per time (Bulk Create and Update)
 
+## [5.0.0] - 2026-12-14
+
+Major release. Module path is now `github.com/thalesfsp/etler/v5` (with opt-in
+nested Elastic APM module `github.com/thalesfsp/etler/elasticapm/v5`).
+
+### Breaking changes
+
+- **Module path** is `github.com/thalesfsp/etler/v5`. Consumers must update
+  imports. See [MIGRATION.md](MIGRATION.md).
+- **Upgraded `dal` from `v2` to `github.com/thalesfsp/dal/v4` (`v4.0.0`)** in
+  `converters/storage` and `processors/storage`. Callers passing `dal` storage
+  implementations must use `dal/v4`.
+- **Decoupled Elastic APM from core**: tracing now uses the dependency-free
+  `github.com/thalesfsp/etler/v5/tracing` hook (no-op by default), removing
+  `go.elastic.co/apm` and its `init()` side effects from the core module.
+  Programs that want Elastic APM tracing must import the opt-in nested module
+  `github.com/thalesfsp/etler/elasticapm/v5` and call `elasticapm.Enable()`.
+
+### Added & Improved
+
+- **`checkpoint.Deleter` and `checkpoint.NewLogFile`**: added an optional
+  `Delete(ctx, runID)` interface for reclaiming run space and an O(1)
+  append-only JSONL checkpoint store (`LogFile`).
+- **Pipeline & Stage options**: added `pipeline.WithConcurrentRuns`,
+  `pipeline.WithRetainFinalTaskOnly`, `pipeline.WithErrorSanitizer`,
+  `pipeline.ChunkOptions.DiscardTasksAfterCommit`, `stage.NewWithOptions`, and
+  `WithLogger` options across `pipeline`, `stage`, `processor`, `converter`, and
+  `loader`.
+- **CSV & context cancellation**: added `loaders/csv.LoadContext` honoring
+  `ctx.Err()` before headers and on each row, plus `ctx.Err()` entry checks in
+  `converter`, `loader`, `processor`, `stage`, `pipeline`, and `checkpoint`.
+- **Tracing, logging, & storage hardening**:
+  - `internal/customapm`: deduplicates already-seen error causes per trace while
+    preserving wrapped `customerror` context and applying context error
+    sanitizers before logging and trace capture.
+  - `processors/storage`: enables `concurrentloop.WithWaitOnCancel(true)`,
+    `WithFailFast(true)`, and `WithRedactItemInError(true)`.
+  - `internal/logging`: upgraded `sypl/v2` to `v2.2.0` (`FastGateIgnoreEnv`),
+    added `NewSilentLogger`, and enabled `SetFastGate(true)` and
+    `processor.Redact()` on the default logger.
+  - Upgraded `concurrentloop` to `v1.6.0`, `customerror/v2` to `v2.3.0`,
+    `validation` to `v0.1.0`, `params/v2` to `v2.0.2`, `status` to `v1.0.23`,
+    and `sypl/v2` to `v2.2.0`.
+
 ## [4.1.0] - 2026-11-16
 
 Chunked runs with per-chunk checkpoints, continue-on-error, and resume. All

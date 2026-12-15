@@ -3,7 +3,8 @@ package stage
 import (
 	"context"
 
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/task"
+	"github.com/thalesfsp/sypl/v2"
 )
 
 //////
@@ -24,6 +25,17 @@ type OnFinished[ProcessedData, ConvertedOut any] func(ctx context.Context, s ISt
 func WithOnFinished[ProcessedData, ConvertedOut any](onFinished OnFinished[ProcessedData, ConvertedOut]) Func[ProcessedData, ConvertedOut] {
 	return func(p IStage[ProcessedData, ConvertedOut]) IStage[ProcessedData, ConvertedOut] {
 		p.SetOnFinished(onFinished)
+
+		return p
+	}
+}
+
+// WithLogger returns a Func that sets the stage logger.
+func WithLogger[ProcessedData, ConvertedOut any](l sypl.ISypl) Func[ProcessedData, ConvertedOut] {
+	return func(p IStage[ProcessedData, ConvertedOut]) IStage[ProcessedData, ConvertedOut] {
+		if concrete, ok := p.(*Stage[ProcessedData, ConvertedOut]); ok {
+			concrete.Logger = l
+		}
 
 		return p
 	}

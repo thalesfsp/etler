@@ -8,14 +8,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v2/memory"
-	"github.com/thalesfsp/etler/v4/converter"
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	loadercsv "github.com/thalesfsp/etler/v4/loaders/csv"
-	"github.com/thalesfsp/etler/v4/pipeline"
-	"github.com/thalesfsp/etler/v4/processor"
-	storageproc "github.com/thalesfsp/etler/v4/processors/storage"
-	"github.com/thalesfsp/etler/v4/stage"
+	"github.com/thalesfsp/dal/v4/memory"
+	"github.com/thalesfsp/etler/v5/converter"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	loadercsv "github.com/thalesfsp/etler/v5/loaders/csv"
+	"github.com/thalesfsp/etler/v5/pipeline"
+	"github.com/thalesfsp/etler/v5/processor"
+	storageproc "github.com/thalesfsp/etler/v5/processors/storage"
+	"github.com/thalesfsp/etler/v5/stage"
 	"github.com/thalesfsp/params/v2/list"
 )
 
@@ -126,6 +126,9 @@ func TestE2E_pipelineWithStorageProcessor(t *testing.T) {
 
 	memoryStorage, err := memory.New(ctx)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		assert.NoError(t, memoryStorage.Close())
+	})
 
 	store, err := storageproc.New[person](memoryStorage, 2, "e2e-audit-")
 	require.NoError(t, err)

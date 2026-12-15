@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	convertercsv "github.com/thalesfsp/etler/v4/converters/csv"
-	"github.com/thalesfsp/etler/v4/internal/csvshape"
-	loadercsv "github.com/thalesfsp/etler/v4/loaders/csv"
+	convertercsv "github.com/thalesfsp/etler/v5/converters/csv"
+	"github.com/thalesfsp/etler/v5/internal/csvshape"
+	loadercsv "github.com/thalesfsp/etler/v5/loaders/csv"
 )
 
 type selfPointer *selfPointer

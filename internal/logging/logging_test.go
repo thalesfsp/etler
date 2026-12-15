@@ -6,13 +6,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/thalesfsp/etler/v5/tracing"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/fields"
 	"github.com/thalesfsp/sypl/v2/level"
 	"github.com/thalesfsp/sypl/v2/output"
 	"github.com/thalesfsp/sypl/v2/shared"
 	"github.com/thalesfsp/sypl/v2/status"
-	"go.elastic.co/apm"
 )
 
 type loggerValueGuard struct {
@@ -186,21 +186,32 @@ func TestToAPM_noTransaction(t *testing.T) {
 	assert.NotContains(t, f2, "trace.id")
 }
 
-// ToAPM with a transaction and span: correlation fields are set.
+type testCorrelationTracer struct{}
+
+func (testCorrelationTracer) Start(ctx context.Context, _, _, _ string) (context.Context, tracing.Span) {
+	return tracing.Noop().Start(ctx, "", "", "")
+}
+
+func (testCorrelationTracer) RecordError(context.Context, error) {}
+
+func (testCorrelationTracer) LogFields(context.Context) map[string]any {
+	return map[string]any{
+		"trace.id":       "trace-123",
+		"transaction.id": "tx-456",
+		"span.id":        "span-789",
+	}
+}
+
+// ToAPM with an active tracer: correlation fields are copied into f.
 func TestToAPM_withTransactionAndSpan(t *testing.T) {
-	tx := apm.DefaultTracer.StartTransaction("tx", "test")
-	defer tx.End()
+	previous := tracing.Set(testCorrelationTracer{})
+	t.Cleanup(func() { tracing.Set(previous) })
 
-	ctx := apm.ContextWithTransaction(context.Background(), tx)
+	f := ToAPM(context.Background(), fields.Fields{})
 
-	span, ctx := apm.StartSpan(ctx, "span", "test")
-	defer span.End()
-
-	f := ToAPM(ctx, fields.Fields{})
-
-	assert.Contains(t, f, "trace.id")
-	assert.Contains(t, f, "transaction.id")
-	assert.Contains(t, f, "span.id")
+	assert.Equal(t, "trace-123", f["trace.id"])
+	assert.Equal(t, "tx-456", f["transaction.id"])
+	assert.Equal(t, "span-789", f["span.id"])
 }
 
 // SYPL_LEVEL and SYPL_FILTER raise the effective level at runtime, and sypl

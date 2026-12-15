@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/thalesfsp/dal/v2/memory"
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/processors/storage"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/dal/v4/memory"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/processors/storage"
+	"github.com/thalesfsp/etler/v5/task"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/status"
 )
@@ -148,6 +148,9 @@ func ExampleNew_storage_processor() {
 	if err != nil {
 		log.Fatalln(err)
 	}
+	defer func() {
+		_ = memoryStorage.Close()
+	}()
 
 	// Storage processor, concurrency set to 1.
 	s, err := storage.New[Test](memoryStorage, 1, "example-")

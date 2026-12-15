@@ -54,3 +54,9 @@ type Store interface {
 	// treats a chunk as checkpointed only after Save returns nil.
 	Save(ctx context.Context, runID string, record Record) error
 }
+
+// Deleter removes all checkpoint records for a runID. Stores may implement it
+// optionally alongside Store so callers can reclaim space after a run finishes.
+type Deleter interface {
+	Delete(ctx context.Context, runID string) error
+}

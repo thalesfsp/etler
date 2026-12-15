@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/thalesfsp/dal/v2/memory"
-	"github.com/thalesfsp/etler/v4/converter"
+	"github.com/thalesfsp/dal/v4/memory"
+	"github.com/thalesfsp/etler/v5/converter"
 	"github.com/thalesfsp/params/v2/retrieve"
 )
 
@@ -33,6 +33,9 @@ func TestNew(t *testing.T) {
 
 	memoryStorage, err := memory.New(context.Background())
 	assert.NoError(t, err)
+	t.Cleanup(func() {
+		assert.NoError(t, memoryStorage.Close())
+	})
 
 	csvConverter, err := New(
 		memoryStorage,

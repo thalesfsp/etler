@@ -3,6 +3,7 @@ package csv
 import (
 	"bufio"
 	"bytes"
+	"context"
 	stdcsv "encoding/csv"
 	"errors"
 	"fmt"
@@ -11,7 +12,7 @@ import (
 
 	"github.com/gocarina/gocsv"
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/internal/csvshape"
+	"github.com/thalesfsp/etler/v5/internal/csvshape"
 )
 
 //////
@@ -76,6 +77,16 @@ var validateCSVOutputType = csvshape.ValidateOutput
 // mapping remains in use, and fields expected by the new settings are silently
 // left at their zero values.
 func Load[Out any](in io.Reader) (Out, error) {
+	return LoadContext[Out](context.Background(), in)
+}
+
+// LoadContext converts CSV data to a slice while honoring ctx cancellation
+// before reading headers and on every row iteration.
+func LoadContext[Out any](ctx context.Context, in io.Reader) (Out, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	outType := reflect.TypeOf((*Out)(nil)).Elem()
 	if outType.Kind() != reflect.Slice {
 		return *new(Out), customerror.NewInvalidError(
@@ -91,6 +102,9 @@ func Load[Out any](in io.Reader) (Out, error) {
 	}
 	if isNil(in) {
 		return *new(Out), customerror.NewRequiredError("CSV reader")
+	}
+	if err := ctx.Err(); err != nil {
+		return *new(Out), err
 	}
 	reader := bufio.NewReader(in)
 	bom := []byte{0xef, 0xbb, 0xbf}
@@ -119,6 +133,9 @@ func Load[Out any](in io.Reader) (Out, error) {
 	outValue := reflect.ValueOf(&out).Elem()
 	outValue.Set(reflect.MakeSlice(outType, 0, 0))
 	for {
+		if err := ctx.Err(); err != nil {
+			return *new(Out), err
+		}
 		row, err := callGocsv(outType, unmarshaller.Read)
 		if errors.Is(err, io.EOF) {
 			break

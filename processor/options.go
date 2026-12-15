@@ -2,6 +2,8 @@ package processor
 
 import (
 	"context"
+
+	"github.com/thalesfsp/sypl/v2"
 )
 
 //////
@@ -36,6 +38,17 @@ func WithAsync[T any](async bool) Func[T] {
 func WithOnFinished[T any](onFinished OnFinished[T]) Func[T] {
 	return func(p IProcessor[T]) IProcessor[T] {
 		p.SetOnFinished(onFinished)
+
+		return p
+	}
+}
+
+// WithLogger returns a Func that sets the processor logger.
+func WithLogger[T any](l sypl.ISypl) Func[T] {
+	return func(p IProcessor[T]) IProcessor[T] {
+		if concrete, ok := p.(*Processor[T]); ok {
+			concrete.Logger = l
+		}
 
 		return p
 	}

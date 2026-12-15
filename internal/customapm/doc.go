@@ -1,3 +1,3 @@
-// Package customapm provides tracing and error-reporting helpers for Elastic
-// APM.
+// Package customapm provides tracing and error-reporting helpers wired to the
+// configured tracing.Tracer.
 package customapm

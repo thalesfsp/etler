@@ -19,7 +19,11 @@ func NewMemory() *Memory {
 }
 
 // Load returns a copy of runID's records.
-func (m *Memory) Load(_ context.Context, runID string) (map[string]Record, error) {
+func (m *Memory) Load(ctx context.Context, runID string) (map[string]Record, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -30,7 +34,11 @@ func (m *Memory) Load(_ context.Context, runID string) (map[string]Record, error
 }
 
 // Save inserts or replaces record under runID.
-func (m *Memory) Save(_ context.Context, runID string, record Record) error {
+func (m *Memory) Save(ctx context.Context, runID string, record Record) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -39,6 +47,20 @@ func (m *Memory) Save(_ context.Context, runID string, record Record) error {
 	}
 
 	m.runs[runID][record.Key] = record
+
+	return nil
+}
+
+// Delete removes all records stored for runID.
+func (m *Memory) Delete(ctx context.Context, runID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	delete(m.runs, runID)
 
 	return nil
 }

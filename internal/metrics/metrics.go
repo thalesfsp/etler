@@ -66,14 +66,22 @@ func NewString(name string) *expvar.String {
 
 // NewStringWithPattern returns a string metric named
 // "etler.<t>.<subject>.<status>".
-func NewStringWithPattern(t, subject string, status status.Status) *expvar.String {
+func NewStringWithPattern(t, subject string, st status.Status) *expvar.String {
+	if !shouldPublish() {
+		v := new(expvar.String)
+
+		v.Set(status.Created.String())
+
+		return v
+	}
+
 	return NewString(
 		fmt.Sprintf(
 			"%s.%s.%s.%s",
 			Name,
 			t,
 			subject,
-			status,
+			st,
 		),
 	)
 }
@@ -100,6 +108,10 @@ func NewInt(name string) *expvar.Int {
 // NewIntWithPattern returns an integer metric named
 // "etler.<t>.<subject>.<status>.counter".
 func NewIntWithPattern(t, subject string, status status.Status) *expvar.Int {
+	if !shouldPublish() {
+		return new(expvar.Int)
+	}
+
 	return NewInt(
 		fmt.Sprintf(
 			"%s.%s.%s.%s.%s",

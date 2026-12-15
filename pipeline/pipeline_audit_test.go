@@ -10,10 +10,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/etler/v4/converter"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/stage"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/converter"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/stage"
+	"github.com/thalesfsp/etler/v5/task"
 	"github.com/thalesfsp/status"
 )
 

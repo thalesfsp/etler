@@ -2,6 +2,8 @@ package loader
 
 import (
 	"context"
+
+	"github.com/thalesfsp/sypl/v2"
 )
 
 //////
@@ -24,6 +26,17 @@ type OnFinished[In, Out any] func(ctx context.Context, c ILoader[In, Out], origi
 func WithOnFinished[In, Out any](onFinished OnFinished[In, Out]) Func[In, Out] {
 	return func(p ILoader[In, Out]) ILoader[In, Out] {
 		p.SetOnFinished(onFinished)
+
+		return p
+	}
+}
+
+// WithLogger returns a Func that sets the loader logger.
+func WithLogger[In, Out any](l sypl.ISypl) Func[In, Out] {
+	return func(p ILoader[In, Out]) ILoader[In, Out] {
+		if concrete, ok := p.(*Loader[In, Out]); ok {
+			concrete.Logger = l
+		}
 
 		return p
 	}

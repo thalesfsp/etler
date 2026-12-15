@@ -3,167 +3,158 @@ package customapm
 import (
 	"context"
 	"errors"
-	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/internal/logging"
-	"github.com/thalesfsp/etler/v4/internal/metrics"
+	"github.com/thalesfsp/etler/v5/internal/logging"
+	"github.com/thalesfsp/etler/v5/internal/metrics"
+	"github.com/thalesfsp/etler/v5/tracing"
 	"github.com/thalesfsp/status"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/level"
 	"github.com/thalesfsp/sypl/v2/output"
-	"go.elastic.co/apm"
-	"go.elastic.co/apm/apmtest"
-	"go.elastic.co/apm/transport"
 )
 
-func setDefaultTracer(t *testing.T, active bool) {
+type recordedSpanData struct {
+	EntityType string
+	Name       string
+	Operation  string
+	Outcome    string
+	Ended      bool
+}
+
+type recordedErrorData struct {
+	Err error
+}
+
+type recordingSpan struct {
+	tracer *recordingTracer
+	idx    int
+}
+
+func (s *recordingSpan) End() {
+	s.tracer.mu.Lock()
+	defer s.tracer.mu.Unlock()
+
+	s.tracer.spans[s.idx].Ended = true
+}
+
+type spanIndexCtxKey struct{}
+
+type recordingTracer struct {
+	mu     sync.Mutex
+	spans  []recordedSpanData
+	errors []recordedErrorData
+}
+
+func (r *recordingTracer) Start(
+	ctx context.Context,
+	entityType, name, operation string,
+) (context.Context, tracing.Span) {
+	r.mu.Lock()
+	idx := len(r.spans)
+	r.spans = append(r.spans, recordedSpanData{
+		EntityType: entityType,
+		Name:       name,
+		Operation:  operation,
+		Outcome:    string(Success),
+	})
+	r.mu.Unlock()
+
+	return context.WithValue(ctx, spanIndexCtxKey{}, idx), &recordingSpan{tracer: r, idx: idx}
+}
+
+func (r *recordingTracer) RecordError(ctx context.Context, err error) {
+	if err == nil {
+		return
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if idx, ok := ctx.Value(spanIndexCtxKey{}).(int); ok && idx >= 0 && idx < len(r.spans) {
+		r.spans[idx].Outcome = string(Failure)
+	}
+
+	r.errors = append(r.errors, recordedErrorData{Err: err})
+}
+
+func (r *recordingTracer) LogFields(ctx context.Context) map[string]any {
+	if _, ok := ctx.Value(spanIndexCtxKey{}).(int); !ok {
+		return nil
+	}
+
+	return map[string]any{
+		"trace.id":       "trace-001",
+		"transaction.id": "tx-001",
+		"span.id":        "span-001",
+	}
+}
+
+func (r *recordingTracer) snapshotSpans() []recordedSpanData {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := make([]recordedSpanData, len(r.spans))
+	copy(out, r.spans)
+
+	return out
+}
+
+func (r *recordingTracer) snapshotErrors() []recordedErrorData {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := make([]recordedErrorData, len(r.errors))
+	copy(out, r.errors)
+
+	return out
+}
+
+func installRecordingTracer(t *testing.T) *recordingTracer {
 	t.Helper()
 
-	t.Setenv("ELASTIC_APM_ACTIVE", strconv.FormatBool(active))
-	t.Setenv("ELASTIC_APM_CENTRAL_CONFIG", "false")
-	t.Setenv("ELASTIC_APM_METRICS_INTERVAL", "0s")
-	t.Setenv("ELASTIC_APM_RECORDING", "true")
-
-	tracer, err := apm.NewTracerOptions(apm.TracerOptions{
-		ServiceName: "customapm-test",
-		Transport:   transport.Discard,
-	})
-	require.NoError(t, err)
-	require.Equal(t, active, tracer.Active())
-
-	original := apm.DefaultTracer
-	apm.DefaultTracer = tracer
+	rt := &recordingTracer{}
+	previous := tracing.Set(rt)
 
 	t.Cleanup(func() {
-		apm.DefaultTracer = original
-		tracer.Close()
-	})
-}
-
-func setRecordingDefaultTracer(t *testing.T) *apmtest.RecordingTracer {
-	t.Helper()
-
-	t.Setenv("ELASTIC_APM_ACTIVE", "true")
-	t.Setenv("ELASTIC_APM_CENTRAL_CONFIG", "false")
-	t.Setenv("ELASTIC_APM_METRICS_INTERVAL", "0s")
-	t.Setenv("ELASTIC_APM_RECORDING", "true")
-
-	recorder := apmtest.NewRecordingTracer()
-
-	original := apm.DefaultTracer
-	apm.DefaultTracer = recorder.Tracer
-
-	t.Cleanup(func() {
-		apm.DefaultTracer = original
-		recorder.Close()
+		tracing.Set(previous)
 	})
 
-	return recorder
+	return rt
 }
 
-// Trace ends a transaction it creates and reports it with the expected name
-// and type.
-func TestTrace_endsCreatedTransaction(t *testing.T) {
-	recorder := setRecordingDefaultTracer(t)
-
-	_, ender := Trace(
-		context.Background(),
-		"converter",
-		"normalize",
-		status.Runnning,
-		nil,
-		nil,
-	)
-	ender.End()
-	recorder.Flush(nil)
-
-	payloads := recorder.Payloads()
-	require.Len(t, payloads.Transactions, 1)
-	assert.Equal(t, "normalize", payloads.Transactions[0].Name)
-	assert.Equal(t, "converter", payloads.Transactions[0].Type)
-}
-
-// Trace leaves an inherited transaction open for its caller to end.
-func TestTrace_doesNotEndInheritedTransaction(t *testing.T) {
-	recorder := setRecordingDefaultTracer(t)
-	tx := recorder.StartTransaction("caller-owned", "request")
-	ctx := apm.ContextWithTransaction(context.Background(), tx)
-
-	_, ender := Trace(ctx, "converter", "normalize", status.Runnning, nil, nil)
-	ender.End()
-
-	require.NotNil(t, tx.TransactionData, "the caller-owned transaction must remain open")
-
-	recorder.Flush(nil)
-	assert.Empty(t, recorder.Payloads().Transactions)
-
-	tx.End()
-	recorder.Flush(nil)
-
-	payloads := recorder.Payloads()
-	require.Len(t, payloads.Transactions, 1)
-	assert.Equal(t, "caller-owned", payloads.Transactions[0].Name)
-	assert.Equal(t, "request", payloads.Transactions[0].Type)
-}
-
-// Trace reports its span as a child of the transaction in the traced context.
-func TestTrace_reportsSpanAsTransactionChild(t *testing.T) {
-	recorder := setRecordingDefaultTracer(t)
-
-	_, ender := Trace(
-		context.Background(),
-		"converter",
-		"normalize",
-		status.Runnning,
-		nil,
-		nil,
-	)
-	ender.End()
-	recorder.Flush(nil)
-
-	payloads := recorder.Payloads()
-	require.Len(t, payloads.Transactions, 1)
-	require.Len(t, payloads.Spans, 1)
-	assert.Equal(t, payloads.Transactions[0].ID, payloads.Spans[0].TransactionID)
-	assert.Equal(t, payloads.Transactions[0].ID, payloads.Spans[0].ParentID)
-	assert.Equal(t, payloads.Transactions[0].TraceID, payloads.Spans[0].TraceID)
-}
-
-// Trace returns a context carrying the exact span name and type components.
-func TestTrace_spanNameAndType(t *testing.T) {
+// Trace starts and ends a span with the expected entityType, name, and operation.
+func TestTrace_spanFieldsAndEnd(t *testing.T) {
 	tests := []struct {
-		name         string
-		what         string
-		nameOf       string
-		operation    status.Status
-		wantName     string
-		wantSpanType string
+		name          string
+		what          string
+		nameOf        string
+		operation     status.Status
+		wantOperation string
 	}{
 		{
-			name:         "running converter",
-			what:         "converter",
-			nameOf:       "normalize",
-			operation:    status.Runnning,
-			wantName:     "normalize.running",
-			wantSpanType: "converter.normalize.running",
+			name:          "running converter",
+			what:          "converter",
+			nameOf:        "normalize",
+			operation:     status.Runnning,
+			wantOperation: "running",
 		},
 		{
-			name:         "done processor",
-			what:         "processor",
-			nameOf:       "sanitize",
-			operation:    status.Done,
-			wantName:     "sanitize.done",
-			wantSpanType: "processor.sanitize.done",
+			name:          "done processor",
+			what:          "processor",
+			nameOf:        "sanitize",
+			operation:     status.Done,
+			wantOperation: "done",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			setDefaultTracer(t, true)
+			rt := installRecordingTracer(t)
 
 			ctx, ender := Trace(
 				context.Background(),
@@ -173,37 +164,33 @@ func TestTrace_spanNameAndType(t *testing.T) {
 				nil,
 				nil,
 			)
-			span := ender.span
 			require.NotNil(t, ctx)
-			require.NotNil(t, span)
-			require.NotNil(t, apm.TransactionFromContext(ctx))
-			assert.Same(t, span, apm.SpanFromContext(ctx))
-			assert.Equal(t, tt.wantName, span.Name)
-			assert.Equal(
-				t,
-				tt.wantSpanType,
-				span.Type+"."+span.Subtype+"."+span.Action,
-			)
+
+			spansBefore := rt.snapshotSpans()
+			require.Len(t, spansBefore, 1)
+			assert.False(t, spansBefore[0].Ended)
+			assert.Equal(t, tt.what, spansBefore[0].EntityType)
+			assert.Equal(t, tt.nameOf, spansBefore[0].Name)
+			assert.Equal(t, tt.wantOperation, spansBefore[0].Operation)
 
 			ender.End()
+
+			spansAfter := rt.snapshotSpans()
+			require.Len(t, spansAfter, 1)
+			assert.True(t, spansAfter[0].Ended)
 		})
 	}
 }
 
-// Trace correlates logs from a transaction supplied by the caller even when the
-// global default tracer is inactive.
-func TestTrace_logsCorrelationFromContextWhenDefaultTracerInactive(t *testing.T) {
-	callerTracer := setRecordingDefaultTracer(t)
-	tx := callerTracer.StartTransaction("caller-owned", "request")
-	ctx := apm.ContextWithTransaction(context.Background(), tx)
-
-	setDefaultTracer(t, false)
+// Trace correlates debug logs with the active tracer's LogFields.
+func TestTrace_logsCorrelationFromTracer(t *testing.T) {
+	installRecordingTracer(t)
 
 	recorder, recorderOutput := output.Recorder(level.Trace)
 	l := sypl.New("customapm-test", recorderOutput)
 
 	ctx, ender := Trace(
-		ctx,
+		context.Background(),
 		"converter",
 		"normalize",
 		status.Runnning,
@@ -211,69 +198,38 @@ func TestTrace_logsCorrelationFromContextWhenDefaultTracerInactive(t *testing.T)
 		nil,
 	)
 	require.NotNil(t, ctx)
-	require.NotNil(t, ender.span)
 
 	records := recorder.Messages()
 	require.Len(t, records, 1)
 	assert.Equal(t, level.Debug, records[0].Level)
 	assert.Equal(t, "converter.normalize.running\n", records[0].OriginalContent)
-	assert.Len(t, records[0].Fields, 3)
-	assert.NotEmpty(t, records[0].Fields["trace.id"])
-	assert.NotEmpty(t, records[0].Fields["transaction.id"])
-	assert.NotEmpty(t, records[0].Fields["span.id"])
+	assert.Equal(t, "trace-001", records[0].Fields["trace.id"])
+	assert.Equal(t, "tx-001", records[0].Fields["transaction.id"])
+	assert.Equal(t, "span-001", records[0].Fields["span.id"])
 
 	ender.End()
-	tx.End()
 }
 
-// Happy path: Trace creates a transaction when none is in the context,
-// increments the metric, and returns a usable span.
-func TestTrace_createsTransactionAndCountsMetric(t *testing.T) {
+// Happy path: Trace increments the metric when provided and tolerates nil logger/metric.
+func TestTrace_countsMetricAndToleratesNil(t *testing.T) {
+	rt := installRecordingTracer(t)
+
 	l := logging.Get().New("apm-test")
 	metric := metrics.NewInt("etler.test.apm.running")
 
 	ctx, ender := Trace(context.Background(), "test", "unit", status.Runnning, l, metric)
-	require.NotNil(t, ender.span)
 	require.NotNil(t, ctx)
-
 	ender.End()
 
 	assert.Equal(t, int64(1), metric.Value())
-}
-
-// Edge case: an existing transaction in the context is reused; nil logger and
-// nil metric are tolerated.
-func TestTrace_reusesTransaction_nilLoggerAndMetric(t *testing.T) {
-	tx := apm.DefaultTracer.StartTransaction("existing", "test")
-	defer tx.End()
-
-	ctx := apm.ContextWithTransaction(context.Background(), tx)
-
-	tracedCtx, ender := Trace(ctx, "test", "unit-reuse", status.Runnning, nil, nil)
-	require.NotNil(t, ender.span)
-
-	ender.End()
-
-	assert.Same(t, tx, apm.TransactionFromContext(tracedCtx),
-		"an existing transaction must be reused")
-}
-
-// TXFromCtx: both branches.
-func TestTXFromCtx(t *testing.T) {
-	created := TXFromCtx(context.Background(), "fresh", "test")
-	require.NotNil(t, created)
-	created.End()
-
-	tx := apm.DefaultTracer.StartTransaction("existing-2", "test")
-	defer tx.End()
-
-	ctx := apm.ContextWithTransaction(context.Background(), tx)
-	assert.Same(t, tx, TXFromCtx(ctx, "ignored", "test"))
+	assert.Len(t, rt.snapshotSpans(), 1)
 }
 
 // Bad path: TraceError returns the ORIGINAL (wrapped) error, increments the
-// failure metric, and marks the span failed.
+// failure metric, and records the error on the installed tracer.
 func TestTraceError_returnsOriginalAndCounts(t *testing.T) {
+	rt := installRecordingTracer(t)
+
 	l := logging.Get().New("apm-err-test")
 	failed := metrics.NewInt("etler.test.apm.failed")
 
@@ -283,20 +239,36 @@ func TestTraceError_returnsOriginalAndCounts(t *testing.T) {
 	ctx, ender := Trace(context.Background(), "test", "unit-err", status.Runnning, l, nil)
 
 	got := TraceError(ctx, wrapped, l, failed)
-
-	// NOTE: read the outcome BEFORE End() — the span data is released after.
-	assert.Equal(t, string(Failure), ender.span.Outcome)
-
 	ender.End()
 
 	assert.Equal(t, wrapped, got, "the original error must be returned, not the unwrapped one")
 	assert.Equal(t, int64(1), failed.Value())
+
+	spans := rt.snapshotSpans()
+	require.Len(t, spans, 1)
+	assert.Equal(t, string(Failure), spans[0].Outcome)
+
+	errs := rt.snapshotErrors()
+	require.Len(t, errs, 1)
+	assert.Equal(t, wrapped, errs[0].Err)
 }
 
-// Edge case: nil metric and nil logger are tolerated.
-func TestTraceError_nilMetricAndLogger(t *testing.T) {
+// Edge cases: nil error, nil metric, nil logger, and zero-value Ender.End.
+func TestTraceError_edgeCases(t *testing.T) {
+	rt := installRecordingTracer(t)
+
 	err := TraceError(context.Background(), errors.New("plain"), nil, nil)
 	assert.EqualError(t, err, "plain")
+	assert.Len(t, rt.snapshotErrors(), 1)
+
+	m := metrics.NewInt("etler.test.apm.nilerr")
+	assert.NoError(t, TraceError(context.Background(), nil, nil, m))
+	assert.Equal(t, int64(1), m.Value())
+	assert.Len(t, rt.snapshotErrors(), 1)
+
+	assert.NotPanics(t, func() {
+		Ender{}.End()
+	})
 }
 
 // Outcome constants stringify correctly.
@@ -305,7 +277,7 @@ func TestOutcome_String(t *testing.T) {
 	assert.Equal(t, "success", Success.String())
 }
 
-// Logger satisfies apm.Logger and does not panic.
+// Logger satisfies the logger contract and does not panic.
 func TestNewLogger(t *testing.T) {
 	l, err := NewLogger()
 	require.NoError(t, err)

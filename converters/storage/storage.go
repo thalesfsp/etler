@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/dal/v2/storage"
-	"github.com/thalesfsp/etler/v4/converter"
-	"github.com/thalesfsp/etler/v4/internal/shared"
+	"github.com/thalesfsp/dal/v4/storage"
+	"github.com/thalesfsp/etler/v5/converter"
+	"github.com/thalesfsp/etler/v5/internal/shared"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/validation"
 )

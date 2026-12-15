@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/thalesfsp/etler/v4/checkpoint"
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/stage"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/checkpoint"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/stage"
+	"github.com/thalesfsp/etler/v5/task"
 )
 
 // Demonstrates a chunked run that survives a failed chunk and resumes it.

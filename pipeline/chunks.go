@@ -8,9 +8,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/checkpoint"
-	"github.com/thalesfsp/etler/v4/internal/shared"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/checkpoint"
+	"github.com/thalesfsp/etler/v5/internal/shared"
+	"github.com/thalesfsp/etler/v5/task"
 )
 
 //////
@@ -39,6 +39,17 @@ type ChunkOptions[ProcessedData, ConvertedOut any] struct {
 	// A crash between Commit and the checkpoint reruns the chunk, so Commit
 	// must be idempotent.
 	Commit func(ctx context.Context, key string, tasks []task.Task[ProcessedData, ConvertedOut]) error
+
+	// DiscardTasksAfterCommit drops Result.Tasks on successful chunks before
+	// appending to results, bounding memory on large chunked runs.
+	DiscardTasksAfterCommit bool
+
+	// SaveTimeout bounds each checkpoint store.Save call when positive.
+	SaveTimeout time.Duration
+
+	// SanitizeError formats failed chunk errors before storing them in
+	// checkpoint.Record.Error. Nil uses err.Error().
+	SanitizeError func(error) string
 }
 
 // ChunkResult is one chunk's outcome in a RunChunks call.
@@ -170,10 +181,25 @@ func RunChunks[ProcessedData, ConvertedOut any](
 			break
 		}
 
-		result, record := runChunk(ctx, p, opts.Commit, index, key, chunk)
+		result, record := runChunk(ctx, p, opts.Commit, opts.SanitizeError, index, key, chunk)
 		record.Attempts = previous.Attempts + 1
 
-		if err := store.Save(saveCtx, runID, record); err != nil {
+		if opts.DiscardTasksAfterCommit && result.Err == nil {
+			result.Tasks = nil
+		}
+
+		chunkSaveCtx := saveCtx
+		var cancelSave context.CancelFunc
+		if opts.SaveTimeout > 0 {
+			chunkSaveCtx, cancelSave = context.WithTimeout(saveCtx, opts.SaveTimeout)
+		}
+
+		err := store.Save(chunkSaveCtx, runID, record)
+		if cancelSave != nil {
+			cancelSave()
+		}
+
+		if err != nil {
 			saveErr := customerror.NewFailedToError(
 				"save checkpoint",
 				customerror.WithError(err),
@@ -249,6 +275,7 @@ func runChunk[ProcessedData, ConvertedOut any](
 	ctx context.Context,
 	p IPipeline[ProcessedData, ConvertedOut],
 	commit func(ctx context.Context, key string, tasks []task.Task[ProcessedData, ConvertedOut]) error,
+	sanitizeError func(error) string,
 	index int,
 	key string,
 	chunk []ProcessedData,
@@ -270,7 +297,11 @@ func runChunk[ProcessedData, ConvertedOut any](
 		)
 
 		record.Status = checkpoint.StatusFailed
-		record.Error = err.Error()
+		if sanitizeError != nil {
+			record.Error = sanitizeError(err)
+		} else {
+			record.Error = err.Error()
+		}
 
 		return result, record
 	}

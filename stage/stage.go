@@ -5,18 +5,19 @@ import (
 	"errors"
 	"expvar"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 
 	"github.com/thalesfsp/concurrentloop"
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/converter"
-	"github.com/thalesfsp/etler/v4/internal/customapm"
-	"github.com/thalesfsp/etler/v4/internal/logging"
-	"github.com/thalesfsp/etler/v4/internal/metrics"
-	"github.com/thalesfsp/etler/v4/internal/shared"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/converter"
+	"github.com/thalesfsp/etler/v5/internal/customapm"
+	"github.com/thalesfsp/etler/v5/internal/logging"
+	"github.com/thalesfsp/etler/v5/internal/metrics"
+	"github.com/thalesfsp/etler/v5/internal/shared"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/task"
 	"github.com/thalesfsp/status"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/level"
@@ -187,11 +188,35 @@ func (s *Stage[ProcessingData, ConvertedData]) GetMetrics() map[string]string {
 	}
 }
 
+// onError updates stage failure observability.
+func (s *Stage[ProcessingData, ConvertedData]) onError(
+	tracedContext context.Context,
+	err error,
+	message string,
+	stateless bool,
+) error {
+	if !stateless {
+		s.GetStatus().Set(status.Failed.String())
+	}
+
+	return customapm.TraceError(
+		tracedContext,
+		customerror.NewFailedToError(
+			message,
+			customerror.WithError(err),
+			customerror.WithField(Type, s.GetName()),
+		),
+		s.GetLogger(),
+		s.GetCounterFailed(),
+	)
+}
+
 // Run visits processors in declaration order, feeds each synchronous output
 // into the next processor, converts the resulting items concurrently, and
 // returns the updated task. Async processor outputs are not forwarded, but Run
 // waits for them and returns their errors. A stage instance must not run
-// concurrently with itself; separate instances run independently.
+// concurrently with itself unless run in stateless mode; separate instances run
+// independently.
 func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task.Task[ProcessingData, ConvertedData]) (task.Task[ProcessingData, ConvertedData], error) {
 	//////
 	// Observability: tracing, metrics, status, logging, etc.
@@ -207,26 +232,36 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 	)
 	defer ender.End()
 
+	stateless := shared.StatelessRunFromCtx(tracedContext)
+
 	now := time.Now()
 	durationSet := false
 
 	defer func() {
-		if !durationSet {
+		if !durationSet && !stateless {
 			s.GetDuration().Set(time.Since(now).Milliseconds())
 		}
 	}()
 
 	// Update the status.
-	s.GetStatus().Set(status.Runnning.String())
+	if !stateless {
+		s.GetStatus().Set(status.Runnning.String())
+	}
 
 	if logging.Admits(s.GetLogger(), level.Trace) {
 		s.GetLogger().PrintlnWithOptions(level.Trace, status.Runnning.String())
 	}
 
-	// Progress is relative to the current run.
-	s.GetProgress().Set(0)
+	if err := tracedContext.Err(); err != nil {
+		return task.Task[ProcessingData, ConvertedData]{}, s.onError(tracedContext, err, "run", stateless)
+	}
 
-	s.SetProgressPercent()
+	// Progress is relative to the current run.
+	if !stateless {
+		s.GetProgress().Set(0)
+
+		s.SetProgressPercent()
+	}
 
 	//////
 	// Run stage.
@@ -237,6 +272,11 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 
 	// Store as reference to be used as the input of the next processor.
 	retroFeedIn := originalTask.ProcessingData
+
+	// Stage-scoped context ensures sibling async processors and conversion cancel
+	// fail-fast as soon as any processor or converter fails.
+	stageCtx, cancelStage := context.WithCancel(tracedContext)
+	defer cancelStage()
 
 	// Async processors are tracked and joined before the stage completes:
 	// the stage is not Done while they still run, and their failures fail
@@ -249,6 +289,30 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 
 	// NOTE: It process the data sequentially.
 	for _, proc := range s.Processors {
+		if err := stageCtx.Err(); err != nil {
+			cancelStage()
+			asyncWG.Wait()
+
+			if !stateless {
+				s.GetStatus().Set(status.Failed.String())
+				s.SetProgressPercent()
+			}
+
+			asyncErr := errors.Join(asyncErrs...)
+			if asyncErr != nil && tracedContext.Err() == nil {
+				s.GetCounterFailed().Add(1)
+
+				return task.Task[ProcessingData, ConvertedData]{}, asyncErr
+			}
+
+			return task.Task[ProcessingData, ConvertedData]{}, s.onError(
+				tracedContext,
+				errors.Join(err, asyncErr),
+				"run processor",
+				stateless,
+			)
+		}
+
 		async := proc.GetAsync()
 		if async {
 			// The goroutine gets its own copy of the data as it was at this
@@ -262,41 +326,51 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 
 			asyncWG.Add(1)
 
-			go func() {
+			go func(p processor.IProcessor[ProcessingData], in []ProcessingData) {
 				defer asyncWG.Done()
 
 				// WARN: The output of the processing is not forwarded.
-				if _, err := proc.Run(tracedContext, asyncIn); err != nil {
+				if _, err := p.Run(stageCtx, in); err != nil {
 					asyncMu.Lock()
-					defer asyncMu.Unlock()
-
 					asyncErrs = append(asyncErrs, err)
+					asyncMu.Unlock()
+
+					cancelStage()
 
 					return
 				}
 
-				s.GetProgress().Add(1)
-			}()
+				if !stateless {
+					s.GetProgress().Add(1)
+				}
+			}(proc, asyncIn)
 
 			continue
 		} else {
 			// Re-use the output of the previous stage as the input of the
 			// next stage ensuring that the data is processed sequentially.
-			rFI, err := proc.Run(tracedContext, retroFeedIn)
+			rFI, err := proc.Run(stageCtx, retroFeedIn)
 			if err != nil {
 				//////
 				// Observability: tracing, metrics, status, logging, etc.
 				//////
 
-				s.GetStatus().Set(status.Failed.String())
+				if !stateless {
+					s.GetStatus().Set(status.Failed.String())
+				}
 
 				s.GetCounterFailed().Add(1)
+
+				// Cancel sibling async processors fail-fast before waiting.
+				cancelStage()
 
 				// No goroutine may outlive the stage — join the async
 				// processors before failing.
 				asyncWG.Wait()
 
-				s.SetProgressPercent()
+				if !stateless {
+					s.SetProgressPercent()
+				}
 
 				// Returns whatever is tsk `out` and the error.
 				//
@@ -316,13 +390,15 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 		// Observability: tracing, metrics, status, logging, etc.
 		//////
 
-		s.GetProgress().Add(1)
+		if !stateless {
+			s.GetProgress().Add(1)
 
-		// Set the progress percentage.
-		//
-		// NOTE: MUST BE after increment the progress, as its internal calculation
-		// depends on that.
-		s.SetProgressPercent()
+			// Set the progress percentage.
+			//
+			// NOTE: MUST BE after increment the progress, as its internal calculation
+			// depends on that.
+			s.SetProgressPercent()
+		}
 	}
 
 	//////
@@ -333,17 +409,25 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 	// silently drop converted items that happen to be the zero value of
 	// `ConvertedData` — data loss.
 	convertedData, errs := concurrentloop.Map(
-		tracedContext,
+		stageCtx,
 		retroFeedIn,
 		s.Conversor.Run,
 		concurrentloop.WithRemoveZeroValues(false),
+		concurrentloop.WithWaitOnCancel(true),
+		concurrentloop.WithFailFast(true),
+		concurrentloop.WithRedactItemInError(true),
 	)
+	if errs != nil {
+		cancelStage()
+	}
 
 	// Join the async processors: the stage is not done while they run, and
 	// their failures fail the stage.
 	asyncWG.Wait()
 
-	s.SetProgressPercent()
+	if !stateless {
+		s.SetProgressPercent()
+	}
 
 	asyncErr := errors.Join(asyncErrs...)
 
@@ -352,7 +436,9 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 		// Observability: tracing, metrics, status, logging, etc.
 		//////
 
-		s.GetStatus().Set(status.Failed.String())
+		if !stateless {
+			s.GetStatus().Set(status.Failed.String())
+		}
 
 		return task.Task[ProcessingData, ConvertedData]{}, shared.OnErrorHandler(
 			tracedContext,
@@ -370,7 +456,9 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 		// Observability: tracing, metrics, status, logging, etc.
 		//////
 
-		s.GetStatus().Set(status.Failed.String())
+		if !stateless {
+			s.GetStatus().Set(status.Failed.String())
+		}
 
 		s.GetCounterFailed().Add(1)
 
@@ -382,7 +470,9 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 	// Observability: tracing, metrics, status, logging, etc.
 	//////
 
-	s.GetStatus().Set(status.Done.String())
+	if !stateless {
+		s.GetStatus().Set(status.Done.String())
+	}
 
 	s.GetCounterDone().Add(1)
 
@@ -395,7 +485,9 @@ func (s *Stage[ProcessingData, ConvertedData]) Run(ctx context.Context, tsk task
 	tsk.ConvertedData = convertedData
 
 	// Set duration.
-	s.GetDuration().Set(time.Since(now).Milliseconds())
+	if !stateless {
+		s.GetDuration().Set(time.Since(now).Milliseconds())
+	}
 	durationSet = true
 
 	onFinished := s.GetOnFinished()
@@ -437,12 +529,30 @@ func New[ProcessingData, ConvertedData any](
 	conversor converter.IConverter[ProcessingData, ConvertedData],
 	processors ...processor.IProcessor[ProcessingData],
 ) (IStage[ProcessingData, ConvertedData], error) {
+	return NewWithOptions(name, description, conversor, processors)
+}
+
+// NewWithOptions creates a stage with a non-nil converter, at least one
+// processor, and optional configuration functions.
+func NewWithOptions[ProcessingData, ConvertedData any](
+	name string,
+	description string,
+	conversor converter.IConverter[ProcessingData, ConvertedData],
+	processors []processor.IProcessor[ProcessingData],
+	opts ...Func[ProcessingData, ConvertedData],
+) (IStage[ProcessingData, ConvertedData], error) {
 	// Validate the raw name before constructing metrics because published
 	// expvars cannot be removed.
 	if err := validation.Validate(struct {
 		Name string `validate:"required"`
 	}{Name: name}); err != nil {
 		return nil, err
+	}
+
+	for _, opt := range opts {
+		if opt == nil {
+			return nil, customerror.NewRequiredError("stage option")
+		}
 	}
 
 	for position, proc := range processors {
@@ -454,7 +564,7 @@ func New[ProcessingData, ConvertedData any](
 		}
 	}
 
-	s := &Stage[ProcessingData, ConvertedData]{
+	base := &Stage[ProcessingData, ConvertedData]{
 		Logger:     logging.Get().New(name).SetTags(Type, name),
 		Processors: processors,
 		Conversor:  conversor,
@@ -466,19 +576,44 @@ func New[ProcessingData, ConvertedData any](
 
 	// Validate caller-supplied fields before constructing metrics because
 	// published expvars cannot be removed.
+	if err := validation.Validate(base); err != nil {
+		return nil, err
+	}
+
+	base.CounterCreated = metrics.NewIntWithPattern(Type, name, status.Created)
+	base.CounterDone = metrics.NewIntWithPattern(Type, name, status.Done)
+	base.CounterFailed = metrics.NewIntWithPattern(Type, name, status.Failed)
+	base.CounterRunning = metrics.NewIntWithPattern(Type, name, status.Runnning)
+
+	base.Duration = metrics.NewIntWithPattern(Type, name, "duration")
+	base.Progress = metrics.NewIntWithPattern(Type, name, "progress")
+	base.ProgressPercent = metrics.NewStringWithPattern(Type, name, "progressPercent")
+	base.Status = metrics.NewStringWithPattern(Type, name, status.Name)
+
+	var s IStage[ProcessingData, ConvertedData] = base
+
+	for _, opt := range opts {
+		s = opt(s)
+		if s == nil {
+			return nil, customerror.NewRequiredError("stage option result")
+		}
+
+		value := reflect.ValueOf(s)
+		switch value.Kind() {
+		case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+			if value.IsNil() {
+				return nil, customerror.NewRequiredError("stage option result")
+			}
+		}
+	}
+
 	if err := validation.Validate(s); err != nil {
 		return nil, err
 	}
 
-	s.CounterCreated = metrics.NewIntWithPattern(Type, name, status.Created)
-	s.CounterDone = metrics.NewIntWithPattern(Type, name, status.Done)
-	s.CounterFailed = metrics.NewIntWithPattern(Type, name, status.Failed)
-	s.CounterRunning = metrics.NewIntWithPattern(Type, name, status.Runnning)
-
-	s.Duration = metrics.NewIntWithPattern(Type, name, "duration")
-	s.Progress = metrics.NewIntWithPattern(Type, name, "progress")
-	s.ProgressPercent = metrics.NewStringWithPattern(Type, name, "progressPercent")
-	s.Status = metrics.NewStringWithPattern(Type, name, status.Name)
+	if err := validateOptionMetrics(s); err != nil {
+		return nil, err
+	}
 
 	//////
 	// Observability: tracing, metrics, status, logging, etc.
@@ -491,4 +626,29 @@ func New[ProcessingData, ConvertedData any](
 	s.GetLogger().PrintlnWithOptions(level.Trace, status.Created.String())
 
 	return s, nil
+}
+
+// validateOptionMetrics ensures options retain the metrics dereferenced by
+// stage lifecycle observability.
+func validateOptionMetrics[ProcessingData, ConvertedData any](s IStage[ProcessingData, ConvertedData]) error {
+	switch {
+	case s.GetStatus() == nil:
+		return customerror.NewRequiredError("stage status metric")
+	case s.GetCounterCreated() == nil:
+		return customerror.NewRequiredError("stage created counter")
+	case s.GetCounterRunning() == nil:
+		return customerror.NewRequiredError("stage running counter")
+	case s.GetCounterFailed() == nil:
+		return customerror.NewRequiredError("stage failed counter")
+	case s.GetCounterDone() == nil:
+		return customerror.NewRequiredError("stage done counter")
+	case s.GetDuration() == nil:
+		return customerror.NewRequiredError("stage duration metric")
+	case s.GetProgress() == nil:
+		return customerror.NewRequiredError("stage progress metric")
+	case s.GetProgressPercent() == nil:
+		return customerror.NewRequiredError("stage progressPercent metric")
+	default:
+		return nil
+	}
 }

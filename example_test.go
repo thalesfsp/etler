@@ -6,11 +6,11 @@ import (
 	"log"
 	"strings"
 
-	"github.com/thalesfsp/etler/v4/converter"
-	loadercsv "github.com/thalesfsp/etler/v4/loaders/csv"
-	"github.com/thalesfsp/etler/v4/pipeline"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/stage"
+	"github.com/thalesfsp/etler/v5/converter"
+	loadercsv "github.com/thalesfsp/etler/v5/loaders/csv"
+	"github.com/thalesfsp/etler/v5/pipeline"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/stage"
 )
 
 // Demonstrates a complete typed CSV-to-pipeline flow.

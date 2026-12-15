@@ -9,9 +9,9 @@ import (
 
 	"github.com/thalesfsp/concurrentloop"
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/dal/v2/storage"
-	"github.com/thalesfsp/etler/v4/internal/shared"
-	"github.com/thalesfsp/etler/v4/processor"
+	"github.com/thalesfsp/dal/v4/storage"
+	"github.com/thalesfsp/etler/v5/internal/shared"
+	"github.com/thalesfsp/etler/v5/processor"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/validation"
 )
@@ -191,7 +191,11 @@ func New[In any](
 	// Allows to control the concurrency.
 	//////
 
-	concurrentloopOpts := []concurrentloop.Func{}
+	concurrentloopOpts := []concurrentloop.Func{
+		concurrentloop.WithWaitOnCancel(true),
+		concurrentloop.WithFailFast(true),
+		concurrentloop.WithRedactItemInError(true),
+	}
 
 	if concurrency < 1 {
 		concurrentloopOpts = append(concurrentloopOpts, concurrentloop.WithBatchSize(1))

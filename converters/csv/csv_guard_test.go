@@ -11,7 +11,7 @@ import (
 
 	"github.com/gocarina/gocsv"
 	"github.com/stretchr/testify/require"
-	loadercsv "github.com/thalesfsp/etler/v4/loaders/csv"
+	loadercsv "github.com/thalesfsp/etler/v5/loaders/csv"
 )
 
 type cyclicConverterNode struct {

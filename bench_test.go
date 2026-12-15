@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	csvloader "github.com/thalesfsp/etler/v4/loaders/csv"
-	"github.com/thalesfsp/etler/v4/pipeline"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/stage"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	csvloader "github.com/thalesfsp/etler/v5/loaders/csv"
+	"github.com/thalesfsp/etler/v5/pipeline"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/stage"
+	"github.com/thalesfsp/etler/v5/task"
 )
 
 type benchmarkCSVRow struct {

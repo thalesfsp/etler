@@ -1,0 +1,36 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/thalesfsp/etler/v4
+cpu: Apple M6
+BenchmarkPipeline_Run_1Item_Default-12             	     100	     13900 ns/op	   27475 B/op	      97 allocs/op
+BenchmarkPipeline_Run_1Item_Default-12             	     100	     14186 ns/op	   27213 B/op	      97 allocs/op
+BenchmarkPipeline_Run_1Item_Default-12             	     100	      5110 ns/op	    4896 B/op	      83 allocs/op
+BenchmarkPipeline_Run_1Item_ConcurrentSilent-12    	     100	      5136 ns/op	    4799 B/op	      74 allocs/op
+BenchmarkPipeline_Run_1Item_ConcurrentSilent-12    	     100	      4651 ns/op	    4799 B/op	      74 allocs/op
+BenchmarkPipeline_Run_1Item_ConcurrentSilent-12    	     100	      4661 ns/op	    3760 B/op	      74 allocs/op
+BenchmarkPipeline_Run_Parallel-12                  	     100	      2949 ns/op	   13354 B/op	      78 allocs/op
+BenchmarkPipeline_Run_Parallel-12                  	     100	      2590 ns/op	   13307 B/op	      78 allocs/op
+BenchmarkPipeline_Run_Parallel-12                  	     100	      2120 ns/op	   13315 B/op	      78 allocs/op
+BenchmarkExtractID-12                              	     100	        65.00 ns/op	      32 B/op	       1 allocs/op
+BenchmarkExtractID-12                              	     100	        82.08 ns/op	      32 B/op	       1 allocs/op
+BenchmarkExtractID-12                              	     100	        57.09 ns/op	      32 B/op	       1 allocs/op
+BenchmarkLoadersCSV_Load_1kRows-12                 	     100	    179605 ns/op	  238808 B/op	    8032 allocs/op
+BenchmarkLoadersCSV_Load_1kRows-12                 	     100	    192874 ns/op	  238808 B/op	    8032 allocs/op
+BenchmarkLoadersCSV_Load_1kRows-12                 	     100	    182683 ns/op	  238808 B/op	    8032 allocs/op
+BenchmarkStage_Run_1kItems-12                      	     100	   1719093 ns/op	 1045541 B/op	   12065 allocs/op
+BenchmarkStage_Run_1kItems-12                      	     100	   1939401 ns/op	 1056667 B/op	   12214 allocs/op
+BenchmarkStage_Run_1kItems-12                      	     100	   2019030 ns/op	 1042930 B/op	   12001 allocs/op
+BenchmarkStage_Run_1Item-12                        	     100	      3965 ns/op	    4395 B/op	      40 allocs/op
+BenchmarkStage_Run_1Item-12                        	     100	      3783 ns/op	    3745 B/op	      40 allocs/op
+BenchmarkStage_Run_1Item-12                        	     100	      3750 ns/op	    2872 B/op	      39 allocs/op
+BenchmarkPipeline_Run_2Stages_1kItems-12           	     100	   3820040 ns/op	 2292525 B/op	   23867 allocs/op
+BenchmarkPipeline_Run_2Stages_1kItems-12           	     100	   3112643 ns/op	 2288211 B/op	   24207 allocs/op
+BenchmarkPipeline_Run_2Stages_1kItems-12           	     100	   3022702 ns/op	 2290921 B/op	   23983 allocs/op
+BenchmarkProcessor_Run_1kItems-12                  	     100	      3789 ns/op	   13008 B/op	      14 allocs/op
+BenchmarkProcessor_Run_1kItems-12                  	     100	      2109 ns/op	    9447 B/op	      12 allocs/op
+BenchmarkProcessor_Run_1kItems-12                  	     100	      2412 ns/op	   10912 B/op	      12 allocs/op
+BenchmarkConverter_Run_1Item-12                    	     100	      2331 ns/op	    2943 B/op	      12 allocs/op
+BenchmarkConverter_Run_1Item-12                    	     100	      2182 ns/op	    4148 B/op	      12 allocs/op
+BenchmarkConverter_Run_1Item-12                    	     100	      1762 ns/op	    3519 B/op	      12 allocs/op
+PASS
+ok  	github.com/thalesfsp/etler/v4	1.871s

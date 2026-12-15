@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/internal/customapm"
-	"github.com/thalesfsp/etler/v4/internal/logging"
-	"github.com/thalesfsp/etler/v4/internal/metrics"
-	"github.com/thalesfsp/etler/v4/internal/shared"
+	"github.com/thalesfsp/etler/v5/internal/customapm"
+	"github.com/thalesfsp/etler/v5/internal/logging"
+	"github.com/thalesfsp/etler/v5/internal/metrics"
+	"github.com/thalesfsp/etler/v5/internal/shared"
 	"github.com/thalesfsp/status"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/level"
@@ -164,7 +164,10 @@ func (c *Loader[In, Out]) Run(ctx context.Context, in In) (Out, error) {
 	)
 	defer ender.End()
 
-	c.GetStatus().Set(status.Runnning.String())
+	stateless := shared.StatelessRunFromCtx(tracedContext)
+	if !stateless {
+		c.GetStatus().Set(status.Runnning.String())
+	}
 
 	if logging.Admits(c.GetLogger(), level.Debug) {
 		c.GetLogger().PrintlnWithOptions(level.Debug, status.Runnning.String())
@@ -173,6 +176,18 @@ func (c *Loader[In, Out]) Run(ctx context.Context, in In) (Out, error) {
 	//////
 	// Run conversor.
 	//////
+
+	if err := tracedContext.Err(); err != nil {
+		return *new(Out), shared.OnErrorHandler(
+			tracedContext,
+			c,
+			c.GetLogger(),
+			err,
+			"process",
+			Type,
+			c.GetName(),
+		)
+	}
 
 	now := time.Now()
 
@@ -198,13 +213,17 @@ func (c *Loader[In, Out]) Run(ctx context.Context, in In) (Out, error) {
 	//////
 
 	// Update status.
-	c.GetStatus().Set(status.Done.String())
+	if !stateless {
+		c.GetStatus().Set(status.Done.String())
+	}
 
 	// Increment the done counter.
 	c.GetCounterDone().Add(1)
 
 	// Set duration.
-	c.GetDuration().Set(time.Since(now).Milliseconds())
+	if !stateless {
+		c.GetDuration().Set(time.Since(now).Milliseconds())
+	}
 
 	// Run onEvent callback.
 	onFinished := c.GetOnFinished()

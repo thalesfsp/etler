@@ -15,12 +15,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/etler/v4/checkpoint"
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	"github.com/thalesfsp/etler/v4/pipeline"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/stage"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/checkpoint"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	"github.com/thalesfsp/etler/v5/pipeline"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/stage"
+	"github.com/thalesfsp/etler/v5/task"
 )
 
 // Environment variables that switch TestE2E_chunks_processCrashThenResume

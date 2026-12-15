@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/gocarina/gocsv"
-	"github.com/thalesfsp/etler/v4/internal/csvshape"
+	"github.com/thalesfsp/etler/v5/internal/csvshape"
 )
 
 //////

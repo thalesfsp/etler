@@ -6,8 +6,8 @@ import (
 	"reflect"
 
 	"github.com/gocarina/gocsv"
-	"github.com/thalesfsp/etler/v4/converter"
-	"github.com/thalesfsp/etler/v4/internal/csvshape"
+	"github.com/thalesfsp/etler/v5/converter"
+	"github.com/thalesfsp/etler/v5/internal/csvshape"
 	"github.com/thalesfsp/validation"
 )
 
@@ -42,6 +42,7 @@ func New[In any](
 	if err := csvshape.ValidateOutput(rowType); err != nil {
 		return nil, err
 	}
+	validatedTagName := gocsv.TagName
 
 	conv, err := converter.New(
 		Name,
@@ -50,8 +51,10 @@ func New[In any](
 			if err := tracedContext.Err(); err != nil {
 				return "", err
 			}
-			if err := csvshape.ValidateOutput(rowType); err != nil {
-				return "", err
+			if gocsv.TagName != validatedTagName {
+				if err := csvshape.ValidateOutput(rowType); err != nil {
+					return "", err
+				}
 			}
 
 			return callGocsv(reflect.TypeFor[[]In](), func() (string, error) {

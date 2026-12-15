@@ -2,17 +2,18 @@ package logging
 
 import (
 	"context"
+	"maps"
 	"os"
 	"reflect"
 	"sync"
 
+	"github.com/thalesfsp/etler/v5/tracing"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/fields"
 	"github.com/thalesfsp/sypl/v2/level"
 	"github.com/thalesfsp/sypl/v2/processor"
 	"github.com/thalesfsp/sypl/v2/shared"
 	"github.com/thalesfsp/sypl/v2/status"
-	"go.elastic.co/apm"
 )
 
 //////
@@ -57,9 +58,12 @@ func Admits(l sypl.ISypl, lvl level.Level) bool {
 	}
 
 	// Both env vars can raise the effective level at runtime. sypl honours them
-	// on its slow path only, so gating here would silently defeat them.
-	if os.Getenv(shared.LevelEnvVar) != "" || os.Getenv(shared.FilterEnvVar) != "" {
-		return true
+	// on its slow path only, so gating here would silently defeat them unless
+	// the logger explicitly opted into ignoring env overrides.
+	if s, ok := l.(interface{ FastGateIgnoreEnv() bool }); !ok || !s.FastGateIgnoreEnv() {
+		if os.Getenv(shared.LevelEnvVar) != "" || os.Getenv(shared.FilterEnvVar) != "" {
+			return true
+		}
 	}
 
 	if lvl == level.Fatal {
@@ -73,6 +77,15 @@ func Admits(l sypl.ISypl, lvl level.Level) bool {
 	}
 
 	return false
+}
+
+// NewSilentLogger returns a silent sypl logger with no outputs, fast-gating
+// enabled, and runtime env overrides ignored, eliminating per-call os.Getenv
+// locks and stderr output on hot paths.
+func NewSilentLogger(name string) *sypl.Sypl {
+	return sypl.New(name).
+		SetFastGate(true).
+		SetFastGateIgnoreEnv(true)
 }
 
 // isNilLogger detects both nil interfaces and interfaces holding nil values.
@@ -102,15 +115,18 @@ func Get() *Logger {
 	once.Do(func() {
 		// Setup logger with default sane values. Default outputs: stdout, and
 		// stderr.
-		l := sypl.NewDefault("etler", level.Error)
+		l := sypl.NewDefault("etler", level.Error).SetFastGate(true)
 
 		//////
 		// Default outputs' processors.
 		//////
 
-		// Add the lower case processor to all outputs.
+		// Add secret redaction and lower case processors to all outputs.
 		for _, o := range l.GetOutputs() {
-			o.AddProcessors(processor.ChangeFirstCharCase(processor.Lowercase))
+			o.AddProcessors(
+				processor.Redact(),
+				processor.ChangeFirstCharCase(processor.Lowercase),
+			)
 		}
 
 		//////
@@ -129,25 +145,15 @@ func Get() *Logger {
 	return singletonLogger
 }
 
-// ToAPM adds trace, transaction, and current-span IDs from ctx to f. It
-// allocates f when nil and leaves it without correlation fields when ctx has no
-// transaction.
+// ToAPM adds the installed tracing.Tracer's log-correlation fields (e.g.
+// `trace.id`) to f. It allocates f when nil and leaves it unchanged when the
+// tracer returns nil.
 func ToAPM(ctx context.Context, f fields.Fields) fields.Fields {
 	if f == nil {
 		f = fields.Fields{}
 	}
 
-	tx := apm.TransactionFromContext(ctx)
-	if tx != nil {
-		traceContext := tx.TraceContext()
-
-		f["trace.id"] = traceContext.Trace.String()
-		f["transaction.id"] = traceContext.Span.String()
-
-		if span := apm.SpanFromContext(ctx); span != nil {
-			f["span.id"] = span.TraceContext().Span.String()
-		}
-	}
+	maps.Copy(f, tracing.Get().LogFields(ctx))
 
 	return f
 }

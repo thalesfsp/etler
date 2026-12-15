@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/thalesfsp/etler/v4/converter"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/etler/v5/converter"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/task"
 )
 
 // Demonstrates a stage that processes values, then changes their type.

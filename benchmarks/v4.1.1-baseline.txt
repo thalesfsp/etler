@@ -1,0 +1,24 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/thalesfsp/etler/v4
+cpu: Apple M6
+BenchmarkLoadersCSV_Load_1kRows-12          	     100	    228205 ns/op	  238809 B/op	    8032 allocs/op
+BenchmarkLoadersCSV_Load_1kRows-12          	     100	    177518 ns/op	  238864 B/op	    8032 allocs/op
+BenchmarkLoadersCSV_Load_1kRows-12          	     100	    156353 ns/op	  238808 B/op	    8032 allocs/op
+BenchmarkStage_Run_1kItems-12               	     100	   1764865 ns/op	 3289724 B/op	   56918 allocs/op
+BenchmarkStage_Run_1kItems-12               	     100	   1796512 ns/op	 3313299 B/op	   57144 allocs/op
+BenchmarkStage_Run_1kItems-12               	     100	   1851940 ns/op	 3319201 B/op	   57174 allocs/op
+BenchmarkStage_Run_1Item-12                 	     100	      8265 ns/op	    8399 B/op	      93 allocs/op
+BenchmarkStage_Run_1Item-12                 	     100	      8231 ns/op	    8778 B/op	      93 allocs/op
+BenchmarkStage_Run_1Item-12                 	     100	      7620 ns/op	    8187 B/op	      93 allocs/op
+BenchmarkPipeline_Run_2Stages_1kItems-12    	     100	   3510222 ns/op	 6787666 B/op	  113916 allocs/op
+BenchmarkPipeline_Run_2Stages_1kItems-12    	     100	   3547170 ns/op	 6786126 B/op	  113898 allocs/op
+BenchmarkPipeline_Run_2Stages_1kItems-12    	     100	   4531382 ns/op	 6780700 B/op	  114138 allocs/op
+BenchmarkProcessor_Run_1kItems-12           	     100	      2408 ns/op	   12362 B/op	      13 allocs/op
+BenchmarkProcessor_Run_1kItems-12           	     100	      2350 ns/op	   11701 B/op	      13 allocs/op
+BenchmarkProcessor_Run_1kItems-12           	     100	      2207 ns/op	   11524 B/op	      13 allocs/op
+BenchmarkConverter_Run_1Item-12             	     100	      2242 ns/op	    4544 B/op	      12 allocs/op
+BenchmarkConverter_Run_1Item-12             	     100	      1707 ns/op	    3693 B/op	      12 allocs/op
+BenchmarkConverter_Run_1Item-12             	     100	      1659 ns/op	    3474 B/op	      12 allocs/op
+PASS
+ok  	github.com/thalesfsp/etler/v4	2.003s

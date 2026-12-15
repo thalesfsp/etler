@@ -6,11 +6,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v2/memory"
-	"github.com/thalesfsp/etler/v4/converters/passthru"
-	"github.com/thalesfsp/etler/v4/processor"
-	"github.com/thalesfsp/etler/v4/processors/storage"
-	"github.com/thalesfsp/etler/v4/task"
+	"github.com/thalesfsp/dal/v4/memory"
+	"github.com/thalesfsp/etler/v5/converters/passthru"
+	"github.com/thalesfsp/etler/v5/processor"
+	"github.com/thalesfsp/etler/v5/processors/storage"
+	"github.com/thalesfsp/etler/v5/task"
 )
 
 func TestStage_nilProcessorOutput_normalizedBeforeNextProcessor(t *testing.T) {
@@ -66,6 +66,9 @@ func TestStage_filterAllBeforeStorage_succeeds(t *testing.T) {
 	t.Run("empty non-nil input", func(t *testing.T) {
 		memoryStorage, err := memory.New(context.Background())
 		require.NoError(t, err)
+		t.Cleanup(func() {
+			assert.NoError(t, memoryStorage.Close())
+		})
 
 		store, err := storage.New[nilHandoffRow](memoryStorage, 1, "nil-handoff-control-")
 		require.NoError(t, err)
@@ -105,6 +108,9 @@ func TestStage_filterAllBeforeStorage_succeeds(t *testing.T) {
 
 		memoryStorage, err := memory.New(context.Background())
 		require.NoError(t, err)
+		t.Cleanup(func() {
+			assert.NoError(t, memoryStorage.Close())
+		})
 
 		store, err := storage.New[nilHandoffRow](memoryStorage, 1, "nil-handoff-")
 		require.NoError(t, err)

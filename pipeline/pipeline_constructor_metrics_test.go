@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/etler/v4/internal/metrics"
-	"github.com/thalesfsp/etler/v4/stage"
+	"github.com/thalesfsp/etler/v5/internal/metrics"
+	"github.com/thalesfsp/etler/v5/stage"
 )
 
 var pipelineConstructorMetricTestID atomic.Uint64

@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"reflect"
 
-	"github.com/thalesfsp/etler/v4/loader"
+	"github.com/thalesfsp/etler/v5/loader"
 )
 
 //////
@@ -32,11 +33,19 @@ func New[Out any](
 	// Enforces interface implementation.
 	var _ loader.ILoader[io.Reader, []Out] = (*CSV[[]Out])(nil)
 
+	rowType := reflect.TypeFor[Out]()
+	if rowType.Kind() == reflect.Pointer {
+		rowType = rowType.Elem()
+	}
+	if err := validateCSVOutputType(rowType); err != nil {
+		return nil, err
+	}
+
 	conv, err := loader.New(
 		Name,
 		fmt.Sprintf("%s %s", Name, loader.Type),
 		func(ctx context.Context, in io.Reader) ([]Out, error) {
-			out, err := Load[[]Out](in)
+			out, err := LoadContext[[]Out](ctx, in)
 			if err != nil {
 				return nil, err
 			}

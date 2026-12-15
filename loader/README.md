@@ -40,7 +40,7 @@ Throughout the execution, the loader maintains comprehensive observability, incl
 
 5. **Logging**: The package utilizes the `sypl` library for structured logging, providing rich context and consistent log levels throughout the codebase. Log messages include relevant information such as loader status, counters, duration, and more.
 
-6. **Tracing**: Tracing is implemented using the `customapm` package, which integrates with Elastic APM (Application Performance Monitoring) under the hood. This enables distributed tracing of the loader's execution, allowing developers to gain deep insights into the performance and behavior of their loaders.
+6. **Tracing**: Tracing is implemented using the `customapm` helper and the dependency-free `tracing` hook (with opt-in Elastic APM in `github.com/thalesfsp/etler/elasticapm/v5`). This enables distributed tracing of the loader's execution, allowing developers to gain deep insights into the performance and behavior of their loaders.
 
 7. **Error Handling**: The loader package includes robust error handling mechanisms, with detailed error messages and proper propagation of errors throughout the loader's execution.
 

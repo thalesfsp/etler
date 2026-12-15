@@ -33,7 +33,11 @@ func NewFile(path string) (*File, error) {
 }
 
 // Load returns runID's records from the file.
-func (f *File) Load(_ context.Context, runID string) (map[string]Record, error) {
+func (f *File) Load(ctx context.Context, runID string) (map[string]Record, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -51,7 +55,11 @@ func (f *File) Load(_ context.Context, runID string) (map[string]Record, error) 
 }
 
 // Save inserts or replaces record under runID and rewrites the file.
-func (f *File) Save(_ context.Context, runID string, record Record) error {
+func (f *File) Save(ctx context.Context, runID string, record Record) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	// JSON replaces invalid UTF-8 with U+FFFD, which could merge two keys.
 	if !utf8.ValidString(runID) || !utf8.ValidString(record.Key) {
 		return customerror.NewInvalidError("runID or key: not valid UTF-8")
@@ -71,6 +79,37 @@ func (f *File) Save(_ context.Context, runID string, record Record) error {
 
 	runs[runID][record.Key] = record
 
+	return f.write(runs)
+}
+
+// Delete removes all records for runID and rewrites the file if present.
+func (f *File) Delete(ctx context.Context, runID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if !utf8.ValidString(runID) {
+		return customerror.NewInvalidError("runID: not valid UTF-8")
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	runs, err := f.read()
+	if err != nil {
+		return err
+	}
+
+	if _, exists := runs[runID]; !exists {
+		return nil
+	}
+
+	delete(runs, runID)
+
+	return f.write(runs)
+}
+
+func (f *File) write(runs map[string]map[string]Record) error {
 	data, err := json.MarshalIndent(runs, "", "  ")
 	if err != nil {
 		return customerror.NewFailedToError("encode checkpoint file", customerror.WithError(err))
@@ -83,6 +122,8 @@ func (f *File) Save(_ context.Context, runID string, record Record) error {
 	}
 
 	if err := os.Rename(tmp, f.path); err != nil {
+		_ = os.Remove(tmp)
+
 		return customerror.NewFailedToError("replace checkpoint file", customerror.WithError(err))
 	}
 

@@ -9,11 +9,15 @@ default: ci
 ci: $(CI_TARGETS)
 
 lint:
-	@$(RUN) golangci-lint run -v -c .golangci.yml --timeout 10m && echo "Lint OK"
+	@$(RUN) golangci-lint run -v -c .golangci.yml --timeout 10m && \
+		(cd elasticapm && $(RUN) golangci-lint run -v -c ../.golangci.yml --timeout 10m) && \
+		echo "Lint OK"
 
 test:
 	@$(RUN) configurer version
-	@$(RUN) go test -timeout 30s -short -v -race -cover -coverprofile=coverage.out ./... && echo "Test OK"
+	@$(RUN) go test -timeout 30s -short -v -race -cover -coverprofile=coverage.out ./... && \
+		(cd elasticapm && $(RUN) go test -timeout 60s -short -v -race -cover ./...) && \
+		echo "Test OK"
 
 coverage:
 	@report=$$($(RUN) go tool cover -func=coverage.out) && \
@@ -23,7 +27,7 @@ deps:
 	@mise install
 
 doc:
-	@echo "Open localhost:6060/pkg/github.com/thalesfsp/etler/v4/ in your browser"
+	@echo "Open localhost:6060/pkg/github.com/thalesfsp/etler/v5/ in your browser"
 	@$(RUN) go run golang.org/x/tools/cmd/godoc@v0.36.0 -http :6060
 
 .NOTPARALLEL:

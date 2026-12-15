@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/thalesfsp/customerror/v2"
-	"github.com/thalesfsp/etler/v4/internal/customapm"
-	"github.com/thalesfsp/etler/v4/internal/logging"
-	"github.com/thalesfsp/etler/v4/internal/metrics"
-	"github.com/thalesfsp/etler/v4/internal/shared"
+	"github.com/thalesfsp/etler/v5/internal/customapm"
+	"github.com/thalesfsp/etler/v5/internal/logging"
+	"github.com/thalesfsp/etler/v5/internal/metrics"
+	"github.com/thalesfsp/etler/v5/internal/shared"
 	"github.com/thalesfsp/status"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/level"
@@ -204,7 +204,10 @@ func (p *Processor[ProcessingData]) Run(ctx context.Context, processingData []Pr
 	)
 	defer ender.End()
 
-	p.GetStatus().Set(status.Runnning.String())
+	stateless := shared.StatelessRunFromCtx(tracedContext)
+	if !stateless {
+		p.GetStatus().Set(status.Runnning.String())
+	}
 
 	if logging.Admits(p.GetLogger(), level.Trace) {
 		p.GetLogger().PrintlnWithOptions(level.Trace, status.Runnning.String())
@@ -225,7 +228,9 @@ func (p *Processor[ProcessingData]) Run(ctx context.Context, processingData []Pr
 		//////
 
 		// Update the status.
-		p.GetStatus().Set(status.Paused.String())
+		if !stateless {
+			p.GetStatus().Set(status.Paused.String())
+		}
 
 		// Notifiy user.
 		if logging.Admits(p.GetLogger(), level.Trace) {
@@ -238,7 +243,9 @@ func (p *Processor[ProcessingData]) Run(ctx context.Context, processingData []Pr
 			// Observability: tracing, metrics, status, logging, etc.
 			//////
 
-			p.GetStatus().Set(status.Interrupted.String())
+			if !stateless {
+				p.GetStatus().Set(status.Interrupted.String())
+			}
 
 			return nil, customapm.TraceError(
 				tracedContext,
@@ -256,12 +263,26 @@ func (p *Processor[ProcessingData]) Run(ctx context.Context, processingData []Pr
 		// Observability: tracing, metrics, status, logging, etc.
 		//////
 
-		p.GetStatus().Set(status.Runnning.String())
+		if !stateless {
+			p.GetStatus().Set(status.Runnning.String())
+		}
 	}
 
 	//////
 	// Run processor.
 	//////
+
+	if err := tracedContext.Err(); err != nil {
+		return nil, shared.OnErrorHandler(
+			tracedContext,
+			p,
+			p.GetLogger(),
+			err,
+			"process",
+			Type,
+			p.GetName(),
+		)
+	}
 
 	now := time.Now()
 
@@ -287,7 +308,10 @@ func (p *Processor[ProcessingData]) Run(ctx context.Context, processingData []Pr
 	//////
 
 	// Set duration.
-	p.GetDuration().Set(time.Since(now).Milliseconds())
+	duration := time.Since(now).Milliseconds()
+	if !stateless {
+		p.GetDuration().Set(duration)
+	}
 
 	// Run onEvent callback with the original input and the processed output.
 	onFinished := p.GetOnFinished()
@@ -296,7 +320,9 @@ func (p *Processor[ProcessingData]) Run(ctx context.Context, processingData []Pr
 	}
 
 	// Update status.
-	p.GetStatus().Set(status.Done.String())
+	if !stateless {
+		p.GetStatus().Set(status.Done.String())
+	}
 
 	// Increment the done counter.
 	p.GetCounterDone().Add(1)

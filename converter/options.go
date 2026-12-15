@@ -2,6 +2,8 @@ package converter
 
 import (
 	"context"
+
+	"github.com/thalesfsp/sypl/v2"
 )
 
 //////
@@ -24,6 +26,17 @@ type OnFinished[In, Out any] func(ctx context.Context, c IConverter[In, Out], or
 func WithOnFinished[In, Out any](onFinished OnFinished[In, Out]) Func[In, Out] {
 	return func(p IConverter[In, Out]) IConverter[In, Out] {
 		p.SetOnFinished(onFinished)
+
+		return p
+	}
+}
+
+// WithLogger returns a Func that sets the converter logger.
+func WithLogger[In, Out any](l sypl.ISypl) Func[In, Out] {
+	return func(p IConverter[In, Out]) IConverter[In, Out] {
+		if concrete, ok := p.(*Converter[In, Out]); ok {
+			concrete.Logger = l
+		}
 
 		return p
 	}
